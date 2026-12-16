@@ -84,28 +84,156 @@ function handleItem(from,d){const f=F.find(a=>a.netId===from);if(!f)return;const
  if(!it||!v24Allowed.has(it.id))return;f.items||=[];if(d.action==='buy'){if(f.items.includes(it.id)||f.items.length>=6||f.money<it.price)return;f.money-=it.price;f.items.push(it.id);if(it.id==='arcane'){f.maxMana+=20;f.mana=Math.min(f.maxMana,f.mana+20)}}else if(d.action==='sell'){if(!f.items.includes(it.id))return;f.items=f.items.filter(id=>id!==it.id);f.money+=Math.floor(it.price*.7);if(it.id==='arcane'){f.maxMana=Math.max(100,f.maxMana-20);f.mana=Math.min(f.mana,f.maxMana)}if(it.id==='frost')f.frostTimer=0;if(it.id==='chrono')f.chronoTimer=0}}
 // Snapshot contains only compact, validated numeric state: no client-side combat authority.
 const scalarKeys=['hp','mana','maxMana','money','score','deaths','dead','baseY','airY','vy','dash','dcd','cd','wcd','ultimateCd','jumpCd','slow','mv','mvT','runRate','frostTimer','chronoTimer','vx','vz','walking','groundSpeed','hitReact'];
-function makeState(){return {k:'state',f:F.map(f=>({id:f.netId,x:f.x,z:f.z,yaw:f.yaw,cam:f.camYaw,pitch:f.aimPitch||0,s:scalarKeys.map(k=>Number.isFinite(f[k])?f[k]:0),items:f.items||[],cool:f.itemCooldowns||{},phase:f.jumpPhase||null,action:f.action?.name||null})),clones:window.NARUTO_CLONE_NET?.snapshot()||[],infernos:window.INFERNO_NET?.snapshot()||[],bolts:window.V32_THUNDER_NET?.snapshot()||[],kills:window.ARENA_KILL_FEED?.snapshot()||[],p:PR.slice(0,40).map(p=>({x:p.m?.position.x||0,y:p.m?.position.y||0,z:p.m?.position.z||0,c:p.kind||p.c?.col||0})),end:!!over}}
+function makeState(){return {k:'state',tick:performance.now(),f:F.map(f=>({id:f.netId,x:f.x,z:f.z,yaw:f.yaw,cam:f.camYaw,pitch:f.aimPitch||0,s:scalarKeys.map(k=>Number.isFinite(f[k])?f[k]:0),items:f.items||[],cool:f.itemCooldowns||{},phase:f.jumpPhase||null,action:f.action?.name||null})),clones:window.NARUTO_CLONE_NET?.snapshot()||[],infernos:window.INFERNO_NET?.snapshot()||[],bolts:window.V32_THUNDER_NET?.snapshot()||[],kills:window.ARENA_KILL_FEED?.snapshot()||[],p:PR.slice(0,40).map(p=>({x:p.m?.position.x||0,y:p.m?.position.y||0,z:p.m?.position.z||0,c:p.kind||p.c?.col||0})),end:!!over}}
 let shots=[];
 function shotsTick(data){if(!Array.isArray(data))return;while(shots.length<data.length){const m=new THREE.Mesh(new THREE.SphereGeometry(.17,8,6),new THREE.MeshBasicMaterial({color:0xffae44,emissive:0xff6611}));S.add(m);shots.push(m)}for(let i=0;i<shots.length;i++){shots[i].visible=i<data.length;if(i<data.length)shots[i].position.set(finite(data[i].x),finite(data[i].y),finite(data[i].z))}}
-function applyState(d){if(!Array.isArray(d.f))return;const stamp=performance.now();for(let i=0;i<d.f.length;i++){const src=d.f[i],f=F.find(a=>a.netId===src?.id)||(src?.id===undefined?F[i]:null);if(!f)continue;if(!src||!Array.isArray(src.s))continue;f.targetX=finite(src.x);f.targetZ=finite(src.z);f.targetYaw=finite(src.yaw);
- // Buffer host snapshots; smooth guest positions 100ms behind instead of chasing each 20Hz packet.
- const sample={t:stamp,x:f.targetX,z:f.targetZ,yaw:f.targetYaw};
- (f.netSamples||(f.netSamples=[])).push(sample);if(f.netSamples.length>9)f.netSamples.shift();for(let n=0;n<scalarKeys.length;n++)f[scalarKeys[n]]=finite(src.s[n]);f.items=Array.isArray(src.items)?src.items.filter(id=>V24_ITEMS.some(v=>v.id===id)):[];f.itemCooldowns=src.cool||{};f.jumpPhase=src.phase;if(src.action){if(f.action?.name!==src.action)f.action={name:src.action,time:0,length:1,priority:0,upper:false};}else f.action=null;f.bar.visible=f.dead<=0;f.g.visible=f.dead<=0;}
- window.NARUTO_CLONE_NET?.apply(d.clones||[]);window.INFERNO_NET?.apply(d.infernos||[]);window.V32_THUNDER_NET?.apply(d.bolts||[]);shotsTick(d.p);window.ARENA_KILL_FEED?.apply(d.kills||[]);if(v24ShopOpen)v24Render();const countEl=document.getElementById('coinCount');if(countEl)countEl.textContent=(me.money||0).toLocaleString('en-US')}
+// Host remains authoritative. Never rewind the guest's locally predicted position on packet arrival.
+function applyState(d){
+ if(!Array.isArray(d.f))return;
+ const stamp=performance.now();
+ for(const src of d.f){
+  const f=F.find(a=>a.netId===src?.id);
+  if(!f||!src||!Array.isArray(src.s))continue;
+  const x=finite(src.x),z=finite(src.z),yaw=finite(src.yaw);
+  const latest={t:stamp,x,z,yaw};
+  f.netAuthoritative=latest;
+  if(!Array.isArray(f.netSamples))f.netSamples=[];
+  const samples=f.netSamples;
+  // Duplicate / out-of-order network traffic must not rewind the render buffer.
+  if(samples.length&&!Number.isFinite(stamp))continue;
+  samples.push(latest);
+  while(samples.length>12)samples.shift();
+  for(let n=0;n<scalarKeys.length;n++)f[scalarKeys[n]]=finite(src.s[n]);
+  f.items=Array.isArray(src.items)?src.items.filter(id=>V24_ITEMS.some(v=>v.id===id)):[];
+  f.itemCooldowns=src.cool||{};
+  f.jumpPhase=src.phase;
+  if(src.action){if(f.action?.name!==src.action)f.action={name:src.action,time:0,length:1,priority:0,upper:false};}
+  else f.action=null;
+  f.bar.visible=f.dead<=0;f.g.visible=f.dead<=0;
+ }
+ window.NARUTO_CLONE_NET?.apply(d.clones||[]);
+ window.INFERNO_NET?.apply(d.infernos||[]);
+ window.V32_THUNDER_NET?.apply(d.bolts||[]);
+ shotsTick(d.p);window.ARENA_KILL_FEED?.apply(d.kills||[]);
+ if(v24ShopOpen)v24Render();
+ const countEl=document.getElementById('coinCount');if(countEl)countEl.textContent=(me.money||0).toLocaleString('en-US');
+}
 // Retry deferred starts after delayed GLB registrations (including Naruto/Elle).
 setInterval(()=>{if(pendingStart&&!playing&&mode==='online'&&myId!==null){const p=pendingStart;begin(p.players,p.allowed,p.botPower);}},500);
-const NET={guest:false,botPower:1,input(f){const o=f.net;if(!o)return {};const i={...o.i,...o.once};o.once={};return i},order(action,value){if(!playing||isHost())return;if(action==='activate')msg({k:'item',action,index:value});else msg({k:'item',action,id:value})},guestTick(dt){const renderAt=performance.now()-115;for(const f of F){
- const samples=f.netSamples||[];if(samples.length){while(samples.length>=3&&samples[1].t<renderAt)samples.shift();let a=samples[0],b=samples[1];
- let x=a.x,z=a.z,yaw=a.yaw;
- if(b){const t=Math.max(0,Math.min(1,(renderAt-a.t)/Math.max(1,b.t-a.t)));x=a.x+(b.x-a.x)*t;z=a.z+(b.z-a.z)*t;yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*t;}
- else if(samples.length===1){x=a.x;z=a.z;}
- if(Math.hypot(x-f.x,z-f.z)>10){f.x=x;f.z=z;}else{const blend=1-Math.exp(-dt*24);f.x+=(x-f.x)*blend;f.z+=(z-f.z)*blend;}
- f.yaw+=Math.atan2(Math.sin(yaw-f.yaw),Math.cos(yaw-f.yaw))*(1-Math.exp(-dt*20));
+// V55: user input must update the guest immediately (client-side visual prediction),
+// while HP, money, hits and other combat state continue to come only from the host.
+function localMovementInput(){
+ const i={f:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+(tj.f||0),
+ s:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+(tj.s||0),
+ fire:keys.KeyM||(tb.fire&&aim.ok),dash:keys.ShiftLeft||tb.dash,wave:keys.KeyE||tb.wave,
+ ultimate:keys.KeyR||tb.ultimate,jump:keys.Space||keys.KeyQ||tb.jump,
+ taunt:keys.KeyT,walk:keys.ControlLeft||keys.ControlRight};
+ if(v24ShopOpen)for(const k of Object.keys(i))i[k]=false;
+ return i;
+}
+function predictOwnMotion(f,dt){
+ const authoritative=f.netAuthoritative;
+ if(!authoritative)return;
+ const input=localMovementInput();
+ let pred=f.netPrediction;
+ if(!pred){pred=f.netPrediction={x:authoritative.x,z:authoritative.z,vx:f.vx||0,vz:f.vz||0,previousDash:false};}
+ // Match the fundamental horizontal acceleration/rotation in step(), but do not
+ // call step() here: running combat on the guest would duplicate projectiles and hits.
+ const angle=Number.isFinite(f.camYaw)?f.camYaw:f.yaw;
+ const sin=Math.sin(angle),cos=Math.cos(angle);
+ let dx=-sin*Number(input.f||0)+cos*Number(input.s||0);
+ let dz=-cos*Number(input.f||0)-sin*Number(input.s||0);
+ const magnitude=Math.hypot(dx,dz);
+ if(magnitude>1){dx/=magnitude;dz/=magnitude;}
+ const moving=magnitude>.06;
+ let speed=f.slow>0?5:9.5;
+ if(input.walk)speed=Math.min(speed,3.8);
+ if(f.items?.includes('storm'))speed*=1.12;
+ const airborne=f.jumpPhase==='air'||f.jumpPhase==='takeoff';
+ const velocity=Math.hypot(pred.vx,pred.vz);
+ const rate=airborne?(moving?4.8:1.55):moving?(velocity<1.6?13.5:9.2):17.5;
+ const a=1-Math.exp(-rate*dt);
+ pred.vx+=(dx*speed-pred.vx)*a;pred.vz+=(dz*speed-pred.vz)*a;
+ if(!moving&&!airborne&&Math.hypot(pred.vx,pred.vz)<.055){pred.vx=0;pred.vz=0;}
+ if(input.dash&&!pred.previousDash&&f.dcd<=.12){pred.dashUntil=performance.now()+165;pred.dashX=moving?dx:-sin;pred.dashZ=moving?dz:-cos;}
+ pred.previousDash=!!input.dash;
+ const dashing=performance.now()<(pred.dashUntil||0);
+ let vx=dashing?pred.dashX*34:pred.vx,vz=dashing?pred.dashZ*34:pred.vz;
+ pred.x=Math.max(-A,Math.min(A,pred.x+vx*dt));
+ pred.z=Math.max(-A,Math.min(A,pred.z+vz*dt));
+ // Use the same circular wall clearance as the real player controller.
+ for(const p of P){
+  if(p.minY&&actorY(f)+1.2<p.minY)continue;
+  const xx=pred.x-p.x,zz=pred.z-p.z,dist=Math.hypot(xx,zz);
+  if(dist<p.r+.6){pred.x=p.x+(dist>.0001?xx/dist:1)*(p.r+.6);pred.z=p.z+(dist>.0001?zz/dist:0)*(p.r+.6);}
  }
- // Always render live actors, even if a snapshot arrived before their model finished.
- f.g.visible=f.dead<=0;f.g.position.set(f.x,actorY(f),f.z);f.g.rotation.y=f.yaw;
- if(f.dead>0){continue}anim(f,dt);f.bar.position.set(f.x,2.7+actorY(f),f.z);f.bar.quaternion.copy(C.quaternion);f.bar.scale.x=Math.max(.001,f.hp/100);
- }} ,frame(dt){if(!playing)return;acc+=dt;if(isHost()){for(const f of F)if(f.remote){f.frostTimer=Math.max(0,(f.frostTimer||0)-dt);f.chronoTimer=Math.max(0,(f.chronoTimer||0)-dt);for(const k of Object.keys(f.itemCooldowns||{}))f.itemCooldowns[k]=Math.max(0,f.itemCooldowns[k]-dt)}}if(acc<.05)return;acc=0;if(isHost())msg(makeState());else{const i=safeInput({f:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+tj.f,s:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+tj.s,fire:keys.KeyM||(tb.fire&&aim.ok),dash:keys.ShiftLeft||tb.dash,wave:keys.KeyE||tb.wave,ultimate:keys.KeyR||tb.ultimate,jump:keys.Space||keys.KeyQ||tb.jump,taunt:keys.KeyT,walk:keys.ControlLeft||keys.ControlRight});if(v24ShopOpen)Object.keys(i).forEach(k=>i[k]=false);msg({k:'input',i,once:{jump:i.jump,dash:i.dash,wave:i.wave,ultimate:i.ultimate,taunt:i.taunt},yaw:me.yaw,cam:me.camYaw,pitch:cameraRig.pitch});v43Lock.pulse=false}}};
+ pred.x=Math.max(-A,Math.min(A,pred.x));pred.z=Math.max(-A,Math.min(A,pred.z));
+ // The host state is delayed by transit + its 50ms broadcast interval.
+ // Project forward *briefly* before correcting; never make host positions teleport.
+ const age=Math.max(0,Math.min(.18,(performance.now()-authoritative.t)/1000+.035));
+ const targetX=authoritative.x+(f.vx||0)*age;
+ const targetZ=authoritative.z+(f.vz||0)*age;
+ const error=Math.hypot(targetX-pred.x,targetZ-pred.z);
+ if(error>6){pred.x=targetX;pred.z=targetZ;pred.vx=f.vx||0;pred.vz=f.vz||0;}
+ else if(error>.075){const correction=1-Math.exp(-dt*(error>1.5?7:3.3));pred.x+=(targetX-pred.x)*correction;pred.z+=(targetZ-pred.z)*correction;}
+ f.x=pred.x;f.z=pred.z;
+ // The local view should not wait for a network round-trip to rotate.
+ f.yaw=angle;
+}
+function smoothRemoteMotion(f,dt,renderAt){
+ const samples=f.netSamples||[];
+ if(!samples.length)return;
+ while(samples.length>=3&&samples[1].t<=renderAt)samples.shift();
+ let a=samples[0],b=samples[1];
+ let x=a.x,z=a.z,yaw=a.yaw;
+ if(b){const t=Math.max(0,Math.min(1,(renderAt-a.t)/Math.max(1,b.t-a.t)));
+  x=a.x+(b.x-a.x)*t;z=a.z+(b.z-a.z)*t;
+  yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*t;
+ }else{
+  // If a snapshot is briefly late, keep moving in its reported direction for <=80ms.
+  const extra=Math.max(0,Math.min(.08,(renderAt-a.t)/1000));
+  x+=Number(f.vx||0)*extra;z+=Number(f.vz||0)*extra;
+ }
+ const error=Math.hypot(x-f.x,z-f.z);
+ if(!f.netRendered||error>7){f.x=x;f.z=z;f.yaw=yaw;f.netRendered=true;}
+ else{
+  // Interpolation is already smooth. Avoid a second slow filter that makes movement stop/go.
+  const response=1-Math.exp(-dt*38);
+  f.x+=(x-f.x)*response;f.z+=(z-f.z)*response;
+  f.yaw+=Math.atan2(Math.sin(yaw-f.yaw),Math.cos(yaw-f.yaw))*response;
+ }
+}
+const NET={guest:false,botPower:1,
+ input(f){const o=f.net;if(!o)return {};const i={...o.i,...o.once};o.once={};return i},
+ order(action,value){if(!playing||isHost())return;if(action==='activate')msg({k:'item',action,index:value});else msg({k:'item',action,id:value})},
+ guestTick(dt){
+  const renderAt=performance.now()-110;
+  for(const f of F){
+   if(f===me)predictOwnMotion(f,dt);else smoothRemoteMotion(f,dt,renderAt);
+   f.g.visible=f.dead<=0;
+   f.g.position.set(f.x,actorY(f),f.z);f.g.rotation.y=f.yaw;
+   if(f.dead>0)continue;
+   anim(f,dt);
+   f.bar.position.set(f.x,2.7+actorY(f),f.z);
+   f.bar.quaternion.copy(C.quaternion);f.bar.scale.x=Math.max(.001,f.hp/100);
+  }
+ },
+ frame(dt){
+  if(!playing)return;acc+=dt;
+  if(isHost())for(const f of F)if(f.remote){
+   f.frostTimer=Math.max(0,(f.frostTimer||0)-dt);f.chronoTimer=Math.max(0,(f.chronoTimer||0)-dt);
+   for(const k of Object.keys(f.itemCooldowns||{}))f.itemCooldowns[k]=Math.max(0,f.itemCooldowns[k]-dt);
+  }
+  if(acc<.05)return;acc=0;
+  if(isHost())msg(makeState());
+  else{
+   const i=safeInput(localMovementInput());
+   msg({k:'input',i,once:{jump:i.jump,dash:i.dash,wave:i.wave,ultimate:i.ultimate,taunt:i.taunt},
+    yaw:me.yaw,cam:me.camYaw,pitch:cameraRig.pitch});
+   v43Lock.pulse=false;
+  }
+ }
+};
 window.NET=NET;window.ArenaMode={get:()=>mode,set:changeMode};updateMode();
 // Entering main menu after a round is replicated to guests. The socket remains open.
 toMenu=function(){if(playing&&isHost()){msg({k:'end'});playing=false}window.NET.guest=false;offlineMenu();root.hidden=mode!=='online';updateMode();for(const m of shots)S.remove(m);shots=[]};
