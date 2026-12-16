@@ -1,0 +1,1 @@
+Arena V57: TLH-style lightweight avatar fallback for guest clients; prevents missing 3D characters (only health bars). Local guest movement independent of first snapshot and reduced correction jitter. Toggle guest lightweight/full rig at upper-left. Keeps original models and gameplay files, and does not change host authority. Physical browser multiplayer not yet verified.
