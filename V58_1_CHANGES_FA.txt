@@ -1,0 +1,1 @@
+Arena V58.1: Restore missing root room UI and perfPanel initialization in public/net.js. Fixes ReferenceError: root is not defined at net.js:9.
