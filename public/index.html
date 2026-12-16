@@ -1770,7 +1770,7 @@ function actionSample(a){const p=THREE.MathUtils.clamp(a.time/a.length,0,1);let 
  }
  return {name,t};
 }
-function playAction(f,name,length,priority,upper=false){if(!ANIMATION_PACK.clips[name])return;if(f.action&&f.action.priority>priority)return;if(f.action&&f.action.name===name&&f.action.time<length*.75)return;f.action={name,length,priority,upper,time:0};}
+function playAction(f,name,length,priority,upper=false){if(!ANIMATION_PACK.clips[name])return;if(f.action&&f.action.priority>priority)return;if(f.action&&f.action.name===name&&f.action.time<length*.75)return;f.action={name,length,priority,upper,time:0};f.netActionSerial=(f.netActionSerial||0)+1;}
 window.arenaAnimationNames=()=>[...Object.keys(ANIMATION_PACK.clips),'@sprint'];
 let menuAnimation='Idle_relaxed',menuAnimTime=0;window.previewArenaAnimation=name=>{if(name!=='@sprint'&&!ANIMATION_PACK.clips[name])throw Error('Unknown animation');menuAnimation=name;menuAnimTime=0;return name};
  const animSelect=document.getElementById('animSelect');window.arenaAnimationNames().forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n==='@sprint'?'Sprint (original GLB)':n==='Dodge_roll'?'Dash – Dodge Roll':n==='Move_-_fast_advance'?'Dash – Fast Advance':n.replace(/_/g,' ');animSelect.appendChild(o)});animSelect.value=menuAnimation;animSelect.onchange=()=>window.previewArenaAnimation(animSelect.value);

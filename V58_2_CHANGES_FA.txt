@@ -1,0 +1,1 @@
+Arena V58.2: fix left click input keys.M vs keys.KeyM; replicate actions via sequenced 25 Hz motion channel; local visual attack/wave/jump prediction. Host keeps combat authority.

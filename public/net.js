@@ -3,7 +3,7 @@
 let mode="offline",socket=null,myId=null,room='',roster=[],picks=new Map(),playing=false,acc=0,motionAcc=0,stateAcc=0,sendCount=0,latestInput={},once={},lastHud=0,roundEnded=false,pendingStart=null,lastState=null;
 // V58: authentic character rigs only; no substitute meshes.
 const root=document.createElement('div');root.dir='rtl';root.id='onlineRoom';root.style.cssText='position:fixed;left:12px;top:12px;z-index:11000;background:rgba(11,17,30,.95);border:1px solid #70b8b0;color:white;border-radius:12px;padding:12px;width:244px;max-width:calc(100vw - 24px);font:13px Tahoma,Arial,sans-serif;box-shadow:0 6px 25px #0008';
-root.innerHTML=`<div style="font-weight:bold;font-size:16px;margin-bottom:8px">🌐 Arena Online V58.1</div><div id="netLogin"><input id="netName" maxlength="16" placeholder="نام بازیکن" value="بازیکن"/><button id="netCreate">ساخت روم آنلاین</button><input id="netCode" maxlength="5" placeholder="کد روم"/><button id="netJoin">ورود به روم</button></div><div id="netLobby" hidden><div>کد اتاق: <strong id="netRoom" style="font-size:20px;letter-spacing:3px"></strong></div><button id="netInvite">کپی لینک دعوت</button><div id="netPlayers" style="margin:8px 0"></div><div id="netBotsLabel" style="background:#ffffff0b;border-radius:8px;padding:8px;margin:6px 0"><b>تنظیمات کاستوم روم (فقط میزبان)</b><label style="display:block;margin:7px 0 3px">تعداد بات‌ها <select id="v46BotCount" style="max-width:90px"><option value="0">۰</option><option value="1">۱</option><option value="2">۲</option><option value="3" selected>۳</option></select></label><label style="display:block;margin:7px 0 3px">قدرت بات‌ها <select id="v46BotPower"><option value="0.7">آسان</option><option value="1" selected>معمولی</option><option value="1.35">سخت</option></select></label><small>حداکثر ۴ مبارز شامل بازیکن‌ها و بات‌ها</small></div><button id="netStart">شروع مسابقه</button><button id="netLeave">خروج از روم</button></div><div id="netStatus" style="margin-top:5px;font-size:12px;color:#a8e4d7"></div>`;
+root.innerHTML=`<div style="font-weight:bold;font-size:16px;margin-bottom:8px">🌐 Arena Online V58.2</div><div id="netLogin"><input id="netName" maxlength="16" placeholder="نام بازیکن" value="بازیکن"/><button id="netCreate">ساخت روم آنلاین</button><input id="netCode" maxlength="5" placeholder="کد روم"/><button id="netJoin">ورود به روم</button></div><div id="netLobby" hidden><div>کد اتاق: <strong id="netRoom" style="font-size:20px;letter-spacing:3px"></strong></div><button id="netInvite">کپی لینک دعوت</button><div id="netPlayers" style="margin:8px 0"></div><div id="netBotsLabel" style="background:#ffffff0b;border-radius:8px;padding:8px;margin:6px 0"><b>تنظیمات کاستوم روم (فقط میزبان)</b><label style="display:block;margin:7px 0 3px">تعداد بات‌ها <select id="v46BotCount" style="max-width:90px"><option value="0">۰</option><option value="1">۱</option><option value="2">۲</option><option value="3" selected>۳</option></select></label><label style="display:block;margin:7px 0 3px">قدرت بات‌ها <select id="v46BotPower"><option value="0.7">آسان</option><option value="1" selected>معمولی</option><option value="1.35">سخت</option></select></label><small>حداکثر ۴ مبارز شامل بازیکن‌ها و بات‌ها</small></div><button id="netStart">شروع مسابقه</button><button id="netLeave">خروج از روم</button></div><div id="netStatus" style="margin-top:5px;font-size:12px;color:#a8e4d7"></div>`;
 // Compact real-time diagnostic panel; FPS measures rendered frames, ping measures WS round trip.
 const perfPanel=document.createElement('div');perfPanel.id='arenaNetPerformance';
 perfPanel.style.cssText='position:fixed;left:8px;top:82px;z-index:6000;background:rgba(7,12,22,.55);color:#e1f4ff;border:1px solid #ffffff24;border-radius:5px;padding:3px 6px;font:10px/1.35 monospace;pointer-events:none;direction:ltr;display:none';
@@ -90,7 +90,9 @@ const scalarKeys=['hp','mana','maxMana','money','score','deaths','dead','baseY',
 let hostMotionSeq=0;
 function makeMotion(){return {k:'motion',seq:++hostMotionSeq,f:F.map(f=>({
  id:f.netId,x:f.x,z:f.z,yaw:f.yaw,vx:f.vx||0,vz:f.vz||0,
- y:(f.baseY||0)+(f.airY||0),mv:f.mvT||0
+ y:(f.baseY||0)+(f.airY||0),mv:f.mvT||0,
+ ac:f.netActionSerial||0,an:f.action?.name||null,at:f.action?.time||0,al:f.action?.length||0,ap:f.action?.priority||0,au:!!f.action?.upper,
+ jp:f.jumpPhase||null,jt:f.jumpPhaseTime||0,
 }))}}
 function makeState(){return {k:'state',tick:performance.now(),f:F.map(f=>({id:f.netId,x:f.x,z:f.z,yaw:f.yaw,cam:f.camYaw,pitch:f.aimPitch||0,s:scalarKeys.map(k=>Number.isFinite(f[k])?f[k]:0),items:f.items||[],cool:f.itemCooldowns||{},phase:f.jumpPhase||null,action:f.action?.name||null})),clones:window.NARUTO_CLONE_NET?.snapshot()||[],infernos:window.INFERNO_NET?.snapshot()||[],bolts:window.V32_THUNDER_NET?.snapshot()||[],kills:window.ARENA_KILL_FEED?.snapshot()||[],p:PR.slice(0,40).map(p=>({x:p.m?.position.x||0,y:p.m?.position.y||0,z:p.m?.position.z||0,c:p.kind||p.c?.col||0})),end:!!over}}
 let shots=[];
@@ -111,6 +113,18 @@ function pushMotion(f,a,seq,now){
  list.push(sample);if(list.length>16)list.splice(0,list.length-16);
  if(f!==me){f.vx=sample.vx;f.vz=sample.vz;f.mvT=sample.mv;}
  if(f!==me&&!f.netPositionReady){f.x=sample.x;f.z=sample.z;f.yaw=sample.yaw;f.netPositionReady=true;}
+ // An action has its own monotonically increasing identity. Replicate it once,
+ // then let the guest's render loop advance the clip at its native frame rate.
+ if(f.netLastActionSerial!==a.ac&&Number.isInteger(a.ac)){
+  f.netLastActionSerial=a.ac;
+  if(typeof a.an==='string'&&ANIMATION_PACK.clips[a.an]){
+   f.action={name:a.an,time:Math.max(0,finite(a.at)),length:Math.max(.06,finite(a.al,.4)),priority:finite(a.ap),upper:!!a.au};
+  }else if(f!==me){f.action=null;}
+ }
+ // Interpolated remote fighters require jump phase, not just height.
+ if(f!==me&&typeof a.jp==='string'&&a.jp!==f.jumpPhase){f.jumpPhase=a.jp;f.jumpPhaseTime=finite(a.jt);}
+ if(f!==me&&a.jp===null)f.jumpPhase=null;
+
  // Local entity NEVER applies host transform snapshots to its visible coordinates.
  if(f===me)f.netAuthority=sample;
 }
@@ -132,15 +146,14 @@ function applyState(d){
   for(let n=0;n<scalarKeys.length;n++){
    const k=scalarKeys[n];
    // Host snapshots are delayed: do not overwrite local motion integrator or running gait.
-   if(f===me && ['vx','vz','mv','mvT','runRate','walking','groundSpeed'].includes(k))continue;
+   if(f===me && ['vx','vz','mv','mvT','runRate','walking','groundSpeed','airY','vy','jumpCd','cd'].includes(k))continue;
    if(Number.isFinite(src.s[n]))f[k]=finite(src.s[n]);
   }
   f.items=Array.isArray(src.items)?src.items.filter(id=>V24_ITEMS.some(v=>v.id===id)):[];
   f.itemCooldowns=src.cool||{};
   if(f!==me){
    f.jumpPhase=src.phase;
-   if(src.action){if(f.action?.name!==src.action)f.action={name:src.action,time:0,length:1,priority:0,upper:false};}
-   else if(f.action?.name&&!f.action?.upper)f.action=null;
+   // Animation actions are driven by sequenced motion messages, never slow combat snapshots.
   }
   f.bar.visible=f.dead<=0;f.g.visible=f.dead<=0;
   // Fix stale hidden skinned models left over from the old lightweight fallback.
@@ -157,7 +170,7 @@ setInterval(()=>{if(pendingStart&&!playing&&mode==='online'&&myId!==null){const 
 function readLocalInput(){
  const i={f:(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+(tj.f||0),
  s:(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+(tj.s||0),
- fire:keys.KeyM||(tb.fire&&aim.ok),dash:keys.ShiftLeft||keys.ShiftRight||tb.dash,
+ fire:!!keys.M||(tb.fire&&aim.ok),dash:keys.ShiftLeft||keys.ShiftRight||tb.dash,
  wave:keys.KeyE||tb.wave,ultimate:keys.KeyR||tb.ultimate,
  jump:keys.Space||keys.KeyQ||tb.jump,taunt:keys.KeyT,
  walk:keys.ControlLeft||keys.ControlRight};
@@ -168,6 +181,19 @@ function moveOwnLocally(f,dt){
  // This simulation runs at *render FPS*, never at network packet frequency.
  // It is intentionally visual only: hits, economy and bots run on the host.
  const i=readLocalInput(),angle=Number.isFinite(f.camYaw)?f.camYaw:f.yaw;
+ // Cosmetic prediction only. The host still validates mana, cooldowns and hits.
+ f.cd=Math.max(0,(f.cd||0)-dt);f.jumpCd=Math.max(0,(f.jumpCd||0)-dt);
+ if(i.fire&&f.cd<=0&&f.dead<=0&&!v24ShopOpen){
+  playAction(f,ATTACK_CLIPS[f.cls],f.cls==='volt'?.25:.40,1,true);f.cd=Math.max(.12,f.c.cd);
+ }
+ if(i.wave&&!f.netVisualWaveHeld&&f.wcd<=.12&&f.dead<=0){
+  playAction(f,'Spell_Double_Shoot_Loop',.38,3,true);
+ }
+ f.netVisualWaveHeld=!!i.wave;
+ if(i.jump&&!f.netVisualJumpHeld&&!f.jumpPhase&&f.jumpCd<=.12&&f.dead<=0)beginJump(f);
+ f.netVisualJumpHeld=!!i.jump;
+ if(f.jumpPhase)updateJump(f,dt);
+
  const sy=Math.sin(angle),cy=Math.cos(angle);
  let fx=-sy*i.f+cy*i.s,fz=-cy*i.f-sy*i.s;
  const length=Math.hypot(fx,fz);if(length>1){fx/=length;fz/=length;}
