@@ -1,0 +1,8 @@
+Arena V50 - Compact Kill Feed
+- Top-right compact feed: killer / small skull icon / victim.
+- Automatically fades after 3.2 seconds, max 4 rows.
+- Connected directly to actual combat kill events; previous generic kill notice replaced.
+- Online host shares kill event IDs through snapshots to prevent duplicates.
+- No change to scoreboard toggle or HUD.
+- For online run: node server.js, then open http://localhost:3000
+- Gameplay in a real browser has not been verified.

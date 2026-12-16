@@ -1,0 +1,7 @@
+Arena V48 — Compact HUD + scoreboard toggle
+- HP, Mana and gold in tiny top-left panel.
+- Old always-on score widgets hidden.
+- Small K/D button at top center opens scoreboard for 2.5 seconds.
+- Tapping board or button again closes immediately.
+- Works with offline and online leaderboard snapshots from V47.
+- Base game logic unchanged.

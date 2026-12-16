@@ -1,0 +1,5 @@
+Arena V49 — Scoreboard pointer lock fix
+- Scoreboard button and table are excluded from PC fire/aim pointer lock handlers.
+- Browser-denied Pointer Lock requests are safely ignored (sync and async).
+- Brief cooldown prevents relock immediately after ESC/unlock.
+- Scoreboard still closes after 2.5 seconds or on tap.

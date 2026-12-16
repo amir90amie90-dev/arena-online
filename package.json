@@ -1,0 +1,12 @@
+{
+  "name": "arena-online",
+  "version": "0.52.0",
+  "private": true,
+  "description": "Arena V51 multiplayer - deploy-ready package",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

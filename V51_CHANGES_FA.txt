@@ -1,0 +1,6 @@
+Arena V51 - Menu Settings / Red Victim
+
+1) In-game quick settings button is permanently hidden and the game-loop no longer shows it.
+2) Main-menu settings controls remain available and unchanged.
+3) In the top-right kill feed, victim name is red for every death; killer name retains its previous styling.
+4) All gameplay, network and game assets are unchanged.
