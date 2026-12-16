@@ -3,7 +3,7 @@
 let mode="offline",socket=null,myId=null,room='',roster=[],picks=new Map(),playing=false,acc=0,motionAcc=0,stateAcc=0,sendCount=0,latestInput={},once={},lastHud=0,roundEnded=false,pendingStart=null,lastState=null;
 // V58: authentic character rigs only; no substitute meshes.
 const root=document.createElement('div');root.dir='rtl';root.id='onlineRoom';root.style.cssText='position:fixed;left:12px;top:12px;z-index:11000;background:rgba(11,17,30,.95);border:1px solid #70b8b0;color:white;border-radius:12px;padding:12px;width:244px;max-width:calc(100vw - 24px);font:13px Tahoma,Arial,sans-serif;box-shadow:0 6px 25px #0008';
-root.innerHTML=`<div style="font-weight:bold;font-size:16px;margin-bottom:8px">🌐 Arena Online V58.2</div><div id="netLogin"><input id="netName" maxlength="16" placeholder="نام بازیکن" value="بازیکن"/><button id="netCreate">ساخت روم آنلاین</button><input id="netCode" maxlength="5" placeholder="کد روم"/><button id="netJoin">ورود به روم</button></div><div id="netLobby" hidden><div>کد اتاق: <strong id="netRoom" style="font-size:20px;letter-spacing:3px"></strong></div><button id="netInvite">کپی لینک دعوت</button><div id="netPlayers" style="margin:8px 0"></div><div id="netBotsLabel" style="background:#ffffff0b;border-radius:8px;padding:8px;margin:6px 0"><b>تنظیمات کاستوم روم (فقط میزبان)</b><label style="display:block;margin:7px 0 3px">تعداد بات‌ها <select id="v46BotCount" style="max-width:90px"><option value="0">۰</option><option value="1">۱</option><option value="2">۲</option><option value="3" selected>۳</option></select></label><label style="display:block;margin:7px 0 3px">قدرت بات‌ها <select id="v46BotPower"><option value="0.7">آسان</option><option value="1" selected>معمولی</option><option value="1.35">سخت</option></select></label><small>حداکثر ۴ مبارز شامل بازیکن‌ها و بات‌ها</small></div><button id="netStart">شروع مسابقه</button><button id="netLeave">خروج از روم</button></div><div id="netStatus" style="margin-top:5px;font-size:12px;color:#a8e4d7"></div>`;
+root.innerHTML=`<div style="font-weight:bold;font-size:16px;margin-bottom:8px">🌐 Arena Online V58.3</div><div id="netLogin"><input id="netName" maxlength="16" placeholder="نام بازیکن" value="بازیکن"/><button id="netCreate">ساخت روم آنلاین</button><input id="netCode" maxlength="5" placeholder="کد روم"/><button id="netJoin">ورود به روم</button></div><div id="netLobby" hidden><div>کد اتاق: <strong id="netRoom" style="font-size:20px;letter-spacing:3px"></strong></div><button id="netInvite">کپی لینک دعوت</button><div id="netPlayers" style="margin:8px 0"></div><div id="netBotsLabel" style="background:#ffffff0b;border-radius:8px;padding:8px;margin:6px 0"><b>تنظیمات کاستوم روم (فقط میزبان)</b><label style="display:block;margin:7px 0 3px">تعداد بات‌ها <select id="v46BotCount" style="max-width:90px"><option value="0">۰</option><option value="1">۱</option><option value="2">۲</option><option value="3" selected>۳</option></select></label><label style="display:block;margin:7px 0 3px">قدرت بات‌ها <select id="v46BotPower"><option value="0.7">آسان</option><option value="1" selected>معمولی</option><option value="1.35">سخت</option></select></label><small>حداکثر ۴ مبارز شامل بازیکن‌ها و بات‌ها</small></div><button id="netStart">شروع مسابقه</button><button id="netLeave">خروج از روم</button></div><div id="netStatus" style="margin-top:5px;font-size:12px;color:#a8e4d7"></div>`;
 // Compact real-time diagnostic panel; FPS measures rendered frames, ping measures WS round trip.
 const perfPanel=document.createElement('div');perfPanel.id='arenaNetPerformance';
 perfPanel.style.cssText='position:fixed;left:8px;top:82px;z-index:6000;background:rgba(7,12,22,.55);color:#e1f4ff;border:1px solid #ffffff24;border-radius:5px;padding:3px 6px;font:10px/1.35 monospace;pointer-events:none;direction:ltr;display:none';
@@ -95,11 +95,37 @@ function makeMotion(){return {k:'motion',seq:++hostMotionSeq,f:F.map(f=>({
  jp:f.jumpPhase||null,jt:f.jumpPhaseTime||0,
 }))}}
 function makeState(){return {k:'state',tick:performance.now(),f:F.map(f=>({id:f.netId,x:f.x,z:f.z,yaw:f.yaw,cam:f.camYaw,pitch:f.aimPitch||0,s:scalarKeys.map(k=>Number.isFinite(f[k])?f[k]:0),items:f.items||[],cool:f.itemCooldowns||{},phase:f.jumpPhase||null,action:f.action?.name||null})),clones:window.NARUTO_CLONE_NET?.snapshot()||[],infernos:window.INFERNO_NET?.snapshot()||[],bolts:window.V32_THUNDER_NET?.snapshot()||[],kills:window.ARENA_KILL_FEED?.snapshot()||[],p:PR.slice(0,40).map(p=>({x:p.m?.position.x||0,y:p.m?.position.y||0,z:p.m?.position.z||0,c:p.kind||p.c?.col||0})),end:!!over}}
-let shots=[];
-function shotsTick(data){if(!Array.isArray(data))return;while(shots.length<data.length){const m=new THREE.Mesh(new THREE.SphereGeometry(.17,8,6),new THREE.MeshBasicMaterial({color:0xffae44,emissive:0xff6611}));S.add(m);shots.push(m)}for(let i=0;i<shots.length;i++){shots[i].visible=i<data.length;if(i<data.length)shots[i].position.set(finite(data[i].x),finite(data[i].y),finite(data[i].z))}}
+// Host-authoritative projectiles: render snapshots smoothly between state packets.
+// This is visual-only; all collision and damage are resolved by the host.
+const shots=[];
+function shotsTick(data){
+ if(!Array.isArray(data))return;
+ const now=performance.now();
+ while(shots.length<data.length){
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),
+   new THREE.MeshBasicMaterial({color:0xffae44,transparent:true,opacity:.95,depthWrite:false}));
+  S.add(mesh);shots.push({mesh,start:null,target:null,startAt:now,endAt:now});
+ }
+ for(let i=0;i<shots.length;i++){
+  const p=shots[i],v=data[i];p.mesh.visible=!!v;
+  if(!v)continue;
+  const next={x:finite(v.x),y:finite(v.y),z:finite(v.z)};
+  if(!p.target){p.start={...next};p.target=next;p.mesh.position.set(next.x,next.y,next.z);}
+  else {
+   const fraction=Math.min(1,Math.max(0,(now-p.startAt)/Math.max(1,p.endAt-p.startAt)));
+   p.start={x:p.start.x+(p.target.x-p.start.x)*fraction,y:p.start.y+(p.target.y-p.start.y)*fraction,z:p.start.z+(p.target.z-p.start.z)*fraction};
+   p.target=next;
+  }
+  p.startAt=now;p.endAt=now+1000/NETWORK.STATE_HZ;
+ }
+}
+function animateShots(){const now=performance.now();for(const p of shots){if(!p.mesh.visible||!p.target)continue;
+ const a=Math.max(0,Math.min(1,(now-p.startAt)/Math.max(1,p.endAt-p.startAt)));
+ p.mesh.position.set(p.start.x+(p.target.x-p.start.x)*a,p.start.y+(p.target.y-p.start.y)*a,p.start.z+(p.target.z-p.start.z)*a);
+}}
 // V58 transport and replication core: local player owns its render transform,
 // host owns combat and bots, everyone else is render-only.
-const NETWORK={INTERPOLATION_MS:105,EXTRAPOLATION_MS:135,HOST_HZ:25,STATE_HZ:10,INPUT_HZ:30};
+const NETWORK={INTERPOLATION_MS:125,EXTRAPOLATION_MS:100,HOST_HZ:25,STATE_HZ:15,INPUT_HZ:30};
 let lastMotionAt=0,rxMotions=0,lastRxRate=performance.now(),motionHz=0;
 function pushMotion(f,a,seq,now){
  if(!Number.isFinite(a.x)||!Number.isFinite(a.z))return;
@@ -108,14 +134,19 @@ function pushMotion(f,a,seq,now){
  const list=f.netTimeline||(f.netTimeline=[]);
  // Each player may be represented in the same frame; receiver-local monotonic timestamps
  // are used instead of attempting to synchronize browser performance clocks.
- const sample={t:now,x:finite(a.x),z:finite(a.z),yaw:finite(a.yaw),
+ // A stable time axis keeps the animation smooth even if WebSocket messages arrive in bursts.
+ const previous=list[list.length-1];
+ const interval=1000/NETWORK.HOST_HZ;
+ const clock=previous?Math.max(now-interval*2,Math.min(now+interval,previous.t+interval*Math.max(1,seq-(f.netPrevSeq??seq-1)))):now;
+ const sample={t:clock,x:finite(a.x),z:finite(a.z),yaw:finite(a.yaw),
   vx:finite(a.vx),vz:finite(a.vz),y:finite(a.y),mv:Math.max(0,Math.min(1,finite(a.mv)))};
+ f.netPrevSeq=seq;
  list.push(sample);if(list.length>16)list.splice(0,list.length-16);
  if(f!==me){f.vx=sample.vx;f.vz=sample.vz;f.mvT=sample.mv;}
  if(f!==me&&!f.netPositionReady){f.x=sample.x;f.z=sample.z;f.yaw=sample.yaw;f.netPositionReady=true;}
  // An action has its own monotonically increasing identity. Replicate it once,
  // then let the guest's render loop advance the clip at its native frame rate.
- if(f.netLastActionSerial!==a.ac&&Number.isInteger(a.ac)){
+ if(f!==me&&f.netLastActionSerial!==a.ac&&Number.isInteger(a.ac)){
   f.netLastActionSerial=a.ac;
   if(typeof a.an==='string'&&ANIMATION_PACK.clips[a.an]){
    f.action={name:a.an,time:Math.max(0,finite(a.at)),length:Math.max(.06,finite(a.al,.4)),priority:finite(a.ap),upper:!!a.au};
@@ -146,7 +177,8 @@ function applyState(d){
   for(let n=0;n<scalarKeys.length;n++){
    const k=scalarKeys[n];
    // Host snapshots are delayed: do not overwrite local motion integrator or running gait.
-   if(f===me && ['vx','vz','mv','mvT','runRate','walking','groundSpeed','airY','vy','jumpCd','cd'].includes(k))continue;
+   if(f!==me && ['airY','vy','mv','mvT','runRate','walking','groundSpeed','vx','vz'].includes(k))continue;
+   if(f===me && ['vx','vz','mv','mvT','runRate','walking','groundSpeed','airY','vy','jumpCd','cd','dash','dcd','wcd','ultimateCd'].includes(k))continue;
    if(Number.isFinite(src.s[n]))f[k]=finite(src.s[n]);
   }
   f.items=Array.isArray(src.items)?src.items.filter(id=>V24_ITEMS.some(v=>v.id===id)):[];
@@ -182,13 +214,19 @@ function moveOwnLocally(f,dt){
  // It is intentionally visual only: hits, economy and bots run on the host.
  const i=readLocalInput(),angle=Number.isFinite(f.camYaw)?f.camYaw:f.yaw;
  // Cosmetic prediction only. The host still validates mana, cooldowns and hits.
- f.cd=Math.max(0,(f.cd||0)-dt);f.jumpCd=Math.max(0,(f.jumpCd||0)-dt);
+ f.cd=Math.max(0,(f.cd||0)-dt);f.jumpCd=Math.max(0,(f.jumpCd||0)-dt);f.dcd=Math.max(0,(f.dcd||0)-dt);f.wcd=Math.max(0,(f.wcd||0)-dt);f.ultimateCd=Math.max(0,(f.ultimateCd||0)-dt);
  if(i.fire&&f.cd<=0&&f.dead<=0&&!v24ShopOpen){
   playAction(f,ATTACK_CLIPS[f.cls],f.cls==='volt'?.25:.40,1,true);f.cd=Math.max(.12,f.c.cd);
  }
  if(i.wave&&!f.netVisualWaveHeld&&f.wcd<=.12&&f.dead<=0){
-  playAction(f,'Spell_Double_Shoot_Loop',.38,3,true);
+  playAction(f,'Spell_Double_Shoot_Loop',.38,3,true);f.wcd=6;
  }
+ if(i.ultimate&&!f.netVisualUltHeld&&f.ultimateCd<=.12&&f.dead<=0){
+  playAction(f,'Spell_Double_Enter',.55,7,false);f.ultimateCd=16;
+ }
+ f.netVisualUltHeld=!!i.ultimate;
+ if(i.taunt&&!f.netVisualTauntHeld&&f.dead<=0){playAction(f,'Action_dance',1,0,false)}
+ f.netVisualTauntHeld=!!i.taunt;
  f.netVisualWaveHeld=!!i.wave;
  if(i.jump&&!f.netVisualJumpHeld&&!f.jumpPhase&&f.jumpCd<=.12&&f.dead<=0)beginJump(f);
  f.netVisualJumpHeld=!!i.jump;
@@ -209,7 +247,8 @@ function moveOwnLocally(f,dt){
  f.vz=(f.vz||0)+(fz*speed-(f.vz||0))*mix;
  if(!attempting&&!airborne&&Math.hypot(f.vx,f.vz)<.055){f.vx=0;f.vz=0;}
  if(i.dash&&!f.netDashLatch&&f.dcd<=.12){
-  f.localDashEnd=performance.now()+165;
+  f.localDashEnd=performance.now()+165;f.dcd=2.5;
+  playAction(f,'Dodge_roll',.28,5,false);
   f.localDashX=attempting?fx:-sy;f.localDashZ=attempting?fz:-cy;
  }
  f.netDashLatch=!!i.dash;
@@ -248,10 +287,10 @@ function renderRemote(f,dt,renderTime){
  const samples=f.netTimeline||[];if(!samples.length)return;
  while(samples.length>2&&samples[1].t<renderTime)samples.shift();
  let a=samples[0],b=samples[1];
- let x=a.x,z=a.z,yaw=a.yaw;
+ let x=a.x,z=a.z,yaw=a.yaw,height=a.y;
  if(b){
   const n=Math.max(0,Math.min(1,(renderTime-a.t)/Math.max(1,b.t-a.t)));
-  x=a.x+(b.x-a.x)*n;z=a.z+(b.z-a.z)*n;
+  x=a.x+(b.x-a.x)*n;z=a.z+(b.z-a.z)*n;height=a.y+(b.y-a.y)*n;
   yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*n;
  }else{
   const extrap=Math.max(0,Math.min(NETWORK.EXTRAPOLATION_MS,(renderTime-a.t)))/1000;
@@ -265,18 +304,22 @@ function renderRemote(f,dt,renderTime){
   f.x+=(x-f.x)*k;f.z+=(z-f.z)*k;
   f.yaw+=Math.atan2(Math.sin(yaw-f.yaw),Math.cos(yaw-f.yaw))*k;
  }
+ // Interpolate vertical motion at motion rate, not at the slower combat snapshot rate.
+ const vertical=height-(f.baseY||0);
+ if(Number.isFinite(vertical))f.airY+=(vertical-(f.airY||0))*(1-Math.exp(-dt*20));
 }
 const NET={guest:false,botPower:1,
  input(f){const o=f.net;if(!o)return {};const i={...o.i,...o.once};o.once={};return i;},
  order(action,value){if(!playing||isHost())return;if(action==='activate')msg({k:'item',action,index:value});else msg({k:'item',action,id:value});},
  guestTick(dt){
   const renderTime=performance.now()-NETWORK.INTERPOLATION_MS;
+  animateShots();
   for(const f of F){
    if(f===me)moveOwnLocally(f,dt);else renderRemote(f,dt,renderTime);
    const alive=f.dead<=0;
    f.g.visible=alive;f.bar.visible=alive;
    if(f.ch?.h)f.ch.h.visible=alive;
-   if(!alive)continue;
+   if(!alive){animateDeath(f,dt);continue;}
    f.g.position.set(f.x,actorY(f),f.z);f.g.rotation.y=f.yaw;
    anim(f,dt); // Original rig and animation, not a low-poly proxy.
    f.bar.position.set(f.x,2.7+actorY(f),f.z);
@@ -307,5 +350,5 @@ const NET={guest:false,botPower:1,
 };
 window.NET=NET;window.ArenaMode={get:()=>mode,set:changeMode};updateMode();
 // Entering main menu after a round is replicated to guests. The socket remains open.
-toMenu=function(){if(playing&&isHost()){msg({k:'end'});playing=false}window.NET.guest=false;offlineMenu();root.hidden=mode!=='online';updateMode();for(const m of shots)S.remove(m);shots=[]};
+toMenu=function(){if(playing&&isHost()){msg({k:'end'});playing=false}window.NET.guest=false;offlineMenu();root.hidden=mode!=='online';updateMode();for(const p of shots){S.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose()}shots.length=0};
 })();

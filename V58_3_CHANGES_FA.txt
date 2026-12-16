@@ -1,0 +1,1 @@
+Arena V58.3: Guest combat animation independence, host projectile smoothing, vertical interpolation and client clock stabilization. Tested syntax, server, and protocol; browser multiplayer visual behavior still requires live test.
