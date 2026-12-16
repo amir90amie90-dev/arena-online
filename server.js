@@ -16,6 +16,7 @@ function frame(s,str,op=1){if(s.destroyed||s.writableLength>1e6&&op===1&&str.sta
 const send=(s,o)=>frame(s,JSON.stringify(o));
 const players=R=>{const list=[...R.m].map(([id,c])=>({id,name:c.name}));R.m.forEach(c=>send(c.s,{t:'players',list}))};
 function onMsg(c,m){
+ if(m.t==='ping'){send(c.s,{t:'pong',ts:m.ts});return;}
  if(m.t==='create'||m.t==='join'){if(c.room)return;let R;
   if(m.t==='create'){let code;do code=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join('');while(rooms.has(code));R={code,m:new Map(),next:0};rooms.set(code,R)}
   else{R=rooms.get(String(m.code).toUpperCase());if(!R)return send(c.s,{t:'error',e:'روم پیدا نشد'});if(R.m.size>=4)return send(c.s,{t:'error',e:'روم پر است'})}
