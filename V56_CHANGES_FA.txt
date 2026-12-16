@@ -1,0 +1,11 @@
+Arena V56 - Dual-channel multiplayer network (experimental)
+
+- Dedicated lightweight movement snapshots at 15 Hz.
+- Combat, projectiles, scores, inventory and effects at 5 Hz.
+- Guest input messages at 20 Hz.
+- Smooth remote interpolation and brief velocity extrapolation, no forced movement resets from slow combat snapshots.
+- Host movement uses the guest camera yaw for directional inputs.
+- Local prediction smoothing retains guest responsiveness.
+- Offline mode is unchanged.
+
+NOTE: This emulates the separate movement/combat strategy of tlh-online V8; that repository's source wasn't available for direct code reuse. Browser-to-browser full gameplay has NOT been verified.

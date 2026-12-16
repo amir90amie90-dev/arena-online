@@ -1,6 +1,6 @@
 /* Arena V25: host-authoritative room play. The game itself remains V24. */
 (()=>{'use strict';
-let mode="offline",socket=null,myId=null,room='',roster=[],picks=new Map(),playing=false,acc=0,sendCount=0,latestInput={},once={},lastHud=0,roundEnded=false,pendingStart=null,lastState=null;
+let mode="offline",socket=null,myId=null,room='',roster=[],picks=new Map(),playing=false,acc=0,motionAcc=0,stateAcc=0,sendCount=0,latestInput={},once={},lastHud=0,roundEnded=false,pendingStart=null,lastState=null;
 const root=document.createElement('div');root.dir='rtl';root.id='onlineRoom';root.style.cssText='position:fixed;left:12px;top:12px;z-index:11000;background:rgba(11,17,30,.95);border:1px solid #70b8b0;color:white;border-radius:12px;padding:12px;width:244px;max-width:calc(100vw - 24px);font:13px Tahoma,Arial,sans-serif;box-shadow:0 6px 25px #0008';
 root.innerHTML=`<div style="font-weight:bold;font-size:16px;margin-bottom:8px">🌐 Arena Online V25</div><div id="netLogin"><input id="netName" maxlength="16" placeholder="نام بازیکن" value="بازیکن"/><button id="netCreate">ساخت روم آنلاین</button><input id="netCode" maxlength="5" placeholder="کد روم"/><button id="netJoin">ورود به روم</button></div><div id="netLobby" hidden><div>کد اتاق: <strong id="netRoom" style="font-size:20px;letter-spacing:3px"></strong></div><button id="netInvite">کپی لینک دعوت</button><div id="netPlayers" style="margin:8px 0"></div><div id="netBotsLabel" style="background:#ffffff0b;border-radius:8px;padding:8px;margin:6px 0"><b>تنظیمات کاستوم روم (فقط میزبان)</b><label style="display:block;margin:7px 0 3px">تعداد بات‌ها <select id="v46BotCount" style="max-width:90px"><option value="0">۰</option><option value="1">۱</option><option value="2">۲</option><option value="3" selected>۳</option></select></label><label style="display:block;margin:7px 0 3px">قدرت بات‌ها <select id="v46BotPower"><option value="0.7">آسان</option><option value="1" selected>معمولی</option><option value="1.35">سخت</option></select></label><small>حداکثر ۴ مبارز شامل بازیکن‌ها و بات‌ها</small></div><button id="netStart">شروع مسابقه</button><button id="netLeave">خروج از روم</button></div><div id="netStatus" style="margin-top:5px;font-size:12px;color:#a8e4d7"></div>`;
 // Compact real-time diagnostic panel; FPS measures rendered frames, ping measures WS round trip.
@@ -45,6 +45,7 @@ function receive(m){
  }else{
   if(d.k==='start')begin(d.players,d.allowed,d.botPower);
   else if(d.k==='state'){if(playing)applyState(d);else if(pendingStart)lastState=d;}
+  else if(d.k==='motion'&&playing)applyMotion(d);
   else if(d.k==='end'&&playing){note('مسابقه تمام شد؛ برای مسابقه بعدی منتظر میزبان بمان');roundEnded=true;playing=false;window.NET.guest=false;offlineMenu();}
  }}
 function finite(n,fallback=0){return typeof n==='number'&&Number.isFinite(n)?Math.max(-10000,Math.min(10000,n)):fallback}
@@ -78,15 +79,39 @@ function begin(players,allowed,botPower=1){
  originalStart(mine.cls,findCi(mine));for(const f of F)S.remove(f.g,f.bar);F.length=0;for(const p of PR){S.remove(p.m);disposeElementalShot(p.m)}PR.length=0;for(const o of COIN_DROPS)S.remove(o.m);COIN_DROPS.length=0;
  v24Allowed=new Set((allowed||[]).filter(id=>V24_ITEMS.some(x=>x.id===id)));v24Menu();
  for(const r of players){const f=mk(r.cls,r.name,r.id<0?1:0,findCi(r));f.v33ThunderHero=!!r.thunder;f.netId=r.id;if(r.id>=0&&r.id!==myId){f.nameTag=nameTag(r.name);f.g.add(f.nameTag)}f.items=[];f.itemCooldowns={};f.frostTimer=0;f.chronoTimer=0;if(r.id===myId)me=f;else if(isHost()&&r.id>0)f.remote=r.id}
- me.camYaw=me.yaw;v24SlotsRender();over=false;acc=0;playing=true;root.hidden=true;perfPanel.style.display='block';note('مسابقه آنلاین شروع شد: '+players.length+' مبارز');if(lastState){const state=lastState;lastState=null;applyState(state);} }
+ me.camYaw=me.yaw;v24SlotsRender();over=false;acc=0;motionAcc=0;stateAcc=0;playing=true;root.hidden=true;perfPanel.style.display='block';note('مسابقه آنلاین شروع شد: '+players.length+' مبارز');if(lastState){const state=lastState;lastState=null;applyState(state);} }
 const oldBuy=v24Buy,oldSell=v24Sell,oldActivate=v24Activate;
 function handleItem(from,d){const f=F.find(a=>a.netId===from);if(!f)return;const it=V24_ITEMS.find(i=>i.id===d.id);if(d.action==='activate'){const ix=Math.floor(d.index);if(ix<0||ix>=6||!Number.isInteger(ix)||f.dead)return;const item=V24_ITEMS.find(i=>i.id===f.items?.[ix]);if(!item||item.type!=='active'||(f.itemCooldowns?.[item.id]||0)>0)return;if(item.id==='frost')f.frostTimer=4;if(item.id==='chrono')f.chronoTimer=2;f.itemCooldowns[item.id]=item.cd;return}
  if(!it||!v24Allowed.has(it.id))return;f.items||=[];if(d.action==='buy'){if(f.items.includes(it.id)||f.items.length>=6||f.money<it.price)return;f.money-=it.price;f.items.push(it.id);if(it.id==='arcane'){f.maxMana+=20;f.mana=Math.min(f.maxMana,f.mana+20)}}else if(d.action==='sell'){if(!f.items.includes(it.id))return;f.items=f.items.filter(id=>id!==it.id);f.money+=Math.floor(it.price*.7);if(it.id==='arcane'){f.maxMana=Math.max(100,f.maxMana-20);f.mana=Math.min(f.mana,f.maxMana)}if(it.id==='frost')f.frostTimer=0;if(it.id==='chrono')f.chronoTimer=0}}
 // Snapshot contains only compact, validated numeric state: no client-side combat authority.
 const scalarKeys=['hp','mana','maxMana','money','score','deaths','dead','baseY','airY','vy','dash','dcd','cd','wcd','ultimateCd','jumpCd','slow','mv','mvT','runRate','frostTimer','chronoTimer','vx','vz','walking','groundSpeed','hitReact'];
+// Dedicated lightweight motion channel, independent from combat and inventory snapshots.
+let hostMotionSeq=0;
+function makeMotion(){return {k:'motion',seq:++hostMotionSeq,f:F.map(f=>({
+ id:f.netId,x:f.x,z:f.z,yaw:f.yaw,vx:f.vx||0,vz:f.vz||0,
+ y:(f.baseY||0)+(f.airY||0),mv:f.mvT||0
+}))}}
 function makeState(){return {k:'state',tick:performance.now(),f:F.map(f=>({id:f.netId,x:f.x,z:f.z,yaw:f.yaw,cam:f.camYaw,pitch:f.aimPitch||0,s:scalarKeys.map(k=>Number.isFinite(f[k])?f[k]:0),items:f.items||[],cool:f.itemCooldowns||{},phase:f.jumpPhase||null,action:f.action?.name||null})),clones:window.NARUTO_CLONE_NET?.snapshot()||[],infernos:window.INFERNO_NET?.snapshot()||[],bolts:window.V32_THUNDER_NET?.snapshot()||[],kills:window.ARENA_KILL_FEED?.snapshot()||[],p:PR.slice(0,40).map(p=>({x:p.m?.position.x||0,y:p.m?.position.y||0,z:p.m?.position.z||0,c:p.kind||p.c?.col||0})),end:!!over}}
 let shots=[];
 function shotsTick(data){if(!Array.isArray(data))return;while(shots.length<data.length){const m=new THREE.Mesh(new THREE.SphereGeometry(.17,8,6),new THREE.MeshBasicMaterial({color:0xffae44,emissive:0xff6611}));S.add(m);shots.push(m)}for(let i=0;i<shots.length;i++){shots[i].visible=i<data.length;if(i<data.length)shots[i].position.set(finite(data[i].x),finite(data[i].y),finite(data[i].z))}}
+// Receive 15Hz movement snapshots even if combat state is sent only 5Hz.
+// Local movement is predicted, remote movement is interpolated through a jitter buffer.
+function applyMotion(d){
+ if(!Array.isArray(d.f))return;
+ const stamp=performance.now();
+ for(const a of d.f){
+  const f=F.find(v=>v.netId===a.id);if(!f)continue;
+  if((f.lastMotionSeq||0)>=d.seq)continue;
+  f.lastMotionSeq=d.seq;
+  const sample={t:stamp,x:finite(a.x),z:finite(a.z),yaw:finite(a.yaw),vx:finite(a.vx),vz:finite(a.vz)};
+  f.netAuthoritative=sample;
+  f.netSamples||=[];
+  f.netSamples.push(sample);
+  while(f.netSamples.length>10)f.netSamples.shift();
+  if(f!==me){f.vx=sample.vx;f.vz=sample.vz;f.mvT=Math.max(0,Math.min(1,finite(a.mv)));}
+  if(!f.netRendered&&f!==me){f.x=sample.x;f.z=sample.z;f.yaw=sample.yaw;f.netRendered=true;}
+ }
+}
 // Host remains authoritative. Never rewind the guest's locally predicted position on packet arrival.
 function applyState(d){
  if(!Array.isArray(d.f))return;
@@ -96,19 +121,18 @@ function applyState(d){
   if(!f||!src||!Array.isArray(src.s))continue;
   const x=finite(src.x),z=finite(src.z),yaw=finite(src.yaw);
   const latest={t:stamp,x,z,yaw};
-  f.netAuthoritative=latest;
-  if(!Array.isArray(f.netSamples))f.netSamples=[];
-  const samples=f.netSamples;
-  // Duplicate / out-of-order network traffic must not rewind the render buffer.
-  if(samples.length&&!Number.isFinite(stamp))continue;
-  samples.push(latest);
-  while(samples.length>12)samples.shift();
+  if(!f.lastMotionSeq){
+   f.netAuthoritative=latest;
+   if(!Array.isArray(f.netSamples))f.netSamples=[];
+   f.netSamples.push(latest);
+   while(f.netSamples.length>10)f.netSamples.shift();
+  }
   for(let n=0;n<scalarKeys.length;n++)f[scalarKeys[n]]=finite(src.s[n]);
   f.items=Array.isArray(src.items)?src.items.filter(id=>V24_ITEMS.some(v=>v.id===id)):[];
   f.itemCooldowns=src.cool||{};
   f.jumpPhase=src.phase;
   if(src.action){if(f.action?.name!==src.action)f.action={name:src.action,time:0,length:1,priority:0,upper:false};}
-  else f.action=null;
+  else if(f.action?.name && !f.action?.upper)f.action=null;
   f.bar.visible=f.dead<=0;f.g.visible=f.dead<=0;
  }
  window.NARUTO_CLONE_NET?.apply(d.clones||[]);
@@ -136,7 +160,7 @@ function predictOwnMotion(f,dt){
  if(!authoritative)return;
  const input=localMovementInput();
  let pred=f.netPrediction;
- if(!pred){pred=f.netPrediction={x:authoritative.x,z:authoritative.z,vx:f.vx||0,vz:f.vz||0,previousDash:false};}
+ if(!pred){pred=f.netPrediction={x:f.x,z:f.z,vx:f.vx||0,vz:f.vz||0,previousDash:false};}
  // Match the fundamental horizontal acceleration/rotation in step(), but do not
  // call step() here: running combat on the guest would duplicate projectiles and hits.
  const angle=Number.isFinite(f.camYaw)?f.camYaw:f.yaw;
@@ -174,8 +198,8 @@ function predictOwnMotion(f,dt){
  const targetX=authoritative.x+(f.vx||0)*age;
  const targetZ=authoritative.z+(f.vz||0)*age;
  const error=Math.hypot(targetX-pred.x,targetZ-pred.z);
- if(error>6){pred.x=targetX;pred.z=targetZ;pred.vx=f.vx||0;pred.vz=f.vz||0;}
- else if(error>.075){const correction=1-Math.exp(-dt*(error>1.5?7:3.3));pred.x+=(targetX-pred.x)*correction;pred.z+=(targetZ-pred.z)*correction;}
+ if(error>9){pred.x=targetX;pred.z=targetZ;pred.vx=f.vx||0;pred.vz=f.vz||0;}
+ else if(error>.075){const correction=1-Math.exp(-dt*(error>2.5?3.5:1.75));pred.x+=(targetX-pred.x)*correction;pred.z+=(targetZ-pred.z)*correction;}
  f.x=pred.x;f.z=pred.z;
  // The local view should not wait for a network round-trip to rotate.
  f.yaw=angle;
@@ -191,8 +215,8 @@ function smoothRemoteMotion(f,dt,renderAt){
   yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*t;
  }else{
   // If a snapshot is briefly late, keep moving in its reported direction for <=80ms.
-  const extra=Math.max(0,Math.min(.08,(renderAt-a.t)/1000));
-  x+=Number(f.vx||0)*extra;z+=Number(f.vz||0)*extra;
+  const extra=Math.max(0,Math.min(.11,(renderAt-a.t)/1000));
+  x+=(a.vx||0)*extra;z+=(a.vz||0)*extra;
  }
  const error=Math.hypot(x-f.x,z-f.z);
  if(!f.netRendered||error>7){f.x=x;f.z=z;f.yaw=yaw;f.netRendered=true;}
@@ -207,7 +231,7 @@ const NET={guest:false,botPower:1,
  input(f){const o=f.net;if(!o)return {};const i={...o.i,...o.once};o.once={};return i},
  order(action,value){if(!playing||isHost())return;if(action==='activate')msg({k:'item',action,index:value});else msg({k:'item',action,id:value})},
  guestTick(dt){
-  const renderAt=performance.now()-110;
+  const renderAt=performance.now()-125;
   for(const f of F){
    if(f===me)predictOwnMotion(f,dt);else smoothRemoteMotion(f,dt,renderAt);
    f.g.visible=f.dead<=0;
@@ -219,14 +243,18 @@ const NET={guest:false,botPower:1,
   }
  },
  frame(dt){
-  if(!playing)return;acc+=dt;
+  if(!playing)return;
   if(isHost())for(const f of F)if(f.remote){
    f.frostTimer=Math.max(0,(f.frostTimer||0)-dt);f.chronoTimer=Math.max(0,(f.chronoTimer||0)-dt);
    for(const k of Object.keys(f.itemCooldowns||{}))f.itemCooldowns[k]=Math.max(0,f.itemCooldowns[k]-dt);
   }
-  if(acc<.05)return;acc=0;
-  if(isHost())msg(makeState());
-  else{
+  motionAcc+=dt;stateAcc+=dt;
+  if(isHost()){
+   // Movement: 15Hz lightweight packet. Combat/inventory/FX: 5Hz reliable snapshot.
+   if(motionAcc>=1/15){motionAcc=0;msg(makeMotion());}
+   if(stateAcc>=.20){stateAcc=0;msg(makeState());}
+  } else if(motionAcc>=1/20){
+   motionAcc=0;
    const i=safeInput(localMovementInput());
    msg({k:'input',i,once:{jump:i.jump,dash:i.dash,wave:i.wave,ultimate:i.ultimate,taunt:i.taunt},
     yaw:me.yaw,cam:me.camYaw,pitch:cameraRig.pitch});

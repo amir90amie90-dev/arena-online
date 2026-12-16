@@ -1562,7 +1562,7 @@ window.INFERNO_NET={snapshot:infernoSnapshot,apply:infernoApplySnapshot,reset:in
 
 function step(f,i,dt){f.manaDelay=Math.max(0,(f.manaDelay||0)-dt);if(f.manaDelay===0)f.mana=Math.min(f.maxMana||100,(f.mana||0)+MANA_REGEN*dt*(v24Has(f,'arcane')?1.15:1));f.cd-=dt;f.dcd-=dt;f.wcd-=dt;f.ultimateCd=Math.max(0,(f.ultimateCd||0)-dt);f.slow-=dt;f.dash-=dt;f.jumpCd=Math.max(0,(f.jumpCd||0)-dt);f.knockTime=Math.max(0,(f.knockTime||0)-dt);f.respawnTime=Math.max(0,(f.respawnTime||0)-dt);
   if(f.chronoTimer>0)i={...i,f:0,s:0,fire:0,wave:0,ultimate:0,jump:0,dash:0,taunt:0};if(f.narutoCastTime>0)i={...i,f:0,s:0,fire:0,wave:0,ultimate:0,jump:0,dash:0};const dashReady=i.dash&&f.dcd<=0&&!(f.jumpPhase==='air'&&f.airDashUsed);const stunned=f.knockTime>0&&!dashReady;if(stunned)i={...i,f:0,s:0,fire:0,wave:0,ultimate:0,jump:0,taunt:0};
- const sy=Math.sin(f.yaw),cy=Math.cos(f.yaw);let fx=-sy,fz=-cy;const by=(f===me&&f.camYaw!=null)?f.camYaw:f.yaw,bs=Math.sin(by),bc=Math.cos(by);
+ const sy=Math.sin(f.yaw),cy=Math.cos(f.yaw);let fx=-sy,fz=-cy;const by=(f.camYaw!=null)?f.camYaw:f.yaw,bs=Math.sin(by),bc=Math.cos(by);
  let mx=-bs*(Number(i.f)||0)+bc*(Number(i.s)||0),mz=-bc*(Number(i.f)||0)-bs*(Number(i.s)||0),l=Math.hypot(mx,mz);if(l>0){mx/=l;mz/=l}
  const oldX=f.x,oldZ=f.z;let sp=(f.slow>0?5:9.5);f.walking=!!i.walk;if(f.walking)sp=Math.min(sp,3.8);if(v24Has(f,'storm'))sp*=1.12;
  if(dashReady){f.knockTime=0;if(f.jumpPhase==='air')f.airDashUsed=true;else if(f.jumpPhase==='takeoff'||f.jumpPhase==='land')cancelJump(f);f.moveTransition=null;f.action=null;sfx('dash');f.dash=.18;f.dcd=2.5;f.dx=l>0?mx:fx;f.dz=l>0?mz:fz;playDash(f);boom(f.x,1+actorY(f),f.z,0xffffff,.6)}
